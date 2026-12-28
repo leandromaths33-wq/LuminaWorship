@@ -1,0 +1,68 @@
+name: Build Lumina Worship (Windows, macOS, Linux)
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: ${{ matrix.os_label }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            os_label: Windows (VST3 + Standalone EXE)
+            cmake_args: -G "Visual Studio 17 2022" -A x64
+            artifact_name: Lumina-Worship-Windows-x64
+            upload_paths: |
+              build/LuminaWorship_artefacts/Release/Standalone/Lumina Worship.exe
+              build/LuminaWorship_artefacts/Release/VST3/Lumina Worship.vst3
+          - runner: macos-latest
+            os_label: macOS (AU + VST3 + Standalone App)
+            cmake_args: ""
+            artifact_name: Lumina-Worship-macOS
+            upload_paths: |
+              build/LuminaWorship_artefacts/Release/Standalone/Lumina Worship.app
+              build/LuminaWorship_artefacts/Release/VST3/Lumina Worship.vst3
+              build/LuminaWorship_artefacts/Release/AU/Lumina Worship.component
+          - runner: ubuntu-24.04
+            os_label: Linux (VST3 + Standalone)
+            cmake_args: -G Ninja
+            artifact_name: Lumina-Worship-Linux-x64
+            upload_paths: |
+              build/LuminaWorship_artefacts/Release/Standalone/Lumina Worship
+              build/LuminaWorship_artefacts/Release/VST3/Lumina Worship.vst3
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            ninja-build libasound2-dev libx11-dev libxrandr-dev \
+            libxinerama-dev libxcursor-dev libxcomposite-dev \
+            libfreetype6-dev libfontconfig1-dev libgl1-mesa-dev libcurl4-openssl-dev
+
+      - name: Configure CMake
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release ${{ matrix.cmake_args }}
+
+      - name: Build Release
+        run: cmake --build build --config Release --parallel
+
+      - name: Run DSP Tests
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Upload Binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: ${{ matrix.upload_paths }}
+          if-no-files-found: error

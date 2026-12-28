@@ -1,0 +1,7 @@
+build/
+external/
+*.user
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
